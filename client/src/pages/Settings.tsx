@@ -5,16 +5,86 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import { CheckCircle2, AlertCircle, MailOpen, RefreshCw } from "lucide-react";
+import { CheckCircle2, AlertCircle, MailOpen, RefreshCw, Key } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useForm } from "react-hook-form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 
 export default function Settings() {
   const { toast } = useToast();
 
+  // Query to get OAuth config
+  const { data: configData, refetch: refetchConfig } = useQuery<{
+    configured: boolean;
+    id?: string;
+    clientId?: string;
+    tenantId?: string;
+    clientSecret?: string;
+  }>({
+    queryKey: ['/api/oauth/config'],
+  });
+
+  const isConfigured = configData?.configured || false;
+
+  // Form for OAuth credentials
+  const form = useForm({
+    defaultValues: {
+      clientId: '',
+      clientSecret: '',
+      tenantId: 'common',
+    },
+  });
+
+  // Update form when config data changes
+  useEffect(() => {
+    if (configData?.configured && configData.clientId) {
+      form.setValue('clientId', configData.clientId);
+      if (configData.tenantId) {
+        form.setValue('tenantId', configData.tenantId);
+      }
+    }
+  }, [configData, form]);
+
+  // Mutation to save OAuth config
+  const saveConfigMutation = useMutation({
+    mutationFn: async (data: { clientId: string; clientSecret: string; tenantId: string }) => {
+      return await apiRequest('POST', '/api/oauth/config', data);
+    },
+    onSuccess: () => {
+      refetchConfig();
+      toast({
+        title: "Credentials Saved",
+        description: "Your Microsoft OAuth credentials have been saved successfully.",
+      });
+      form.reset({ clientId: '', clientSecret: '', tenantId: 'common' });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Save Failed",
+        description: error.message || "Could not save credentials. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const onSubmitConfig = (data: { clientId: string; clientSecret: string; tenantId: string }) => {
+    if (!data.clientId || !data.clientSecret) {
+      toast({
+        title: "Missing Information",
+        description: "Please provide both Client ID and Client Secret.",
+        variant: "destructive",
+      });
+      return;
+    }
+    saveConfigMutation.mutate(data);
+  };
+
   // Query to check OAuth connection status
-  const { data: statusData, refetch: refetchStatus } = useQuery({
+  const { data: statusData, refetch: refetchStatus } = useQuery<{
+    connected: boolean;
+  }>({
     queryKey: ['/api/auth/microsoft/status'],
   });
 
@@ -106,6 +176,118 @@ export default function Settings() {
             Configure your CRM preferences and integrations
           </p>
         </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Microsoft OAuth Credentials</CardTitle>
+            <CardDescription>
+              Configure your Azure app credentials to enable Outlook integration
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {isConfigured && (
+              <div className="flex items-center gap-2 p-3 bg-green-50 dark:bg-green-950 border border-green-200 dark:border-green-800 rounded-md mb-4">
+                <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-500" />
+                <p className="text-sm text-green-800 dark:text-green-200">
+                  OAuth credentials are configured
+                </p>
+              </div>
+            )}
+
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmitConfig)} className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="clientId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Client ID</FormLabel>
+                      <FormControl>
+                        <Input 
+                          {...field} 
+                          placeholder="00000000-0000-0000-0000-000000000000"
+                          data-testid="input-client-id"
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        Your Azure application (client) ID
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="clientSecret"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Client Secret</FormLabel>
+                      <FormControl>
+                        <Input 
+                          {...field} 
+                          type="password"
+                          placeholder="Enter your client secret"
+                          data-testid="input-client-secret"
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        Your Azure application client secret value
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="tenantId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Tenant ID</FormLabel>
+                      <FormControl>
+                        <Input 
+                          {...field} 
+                          placeholder="common (or your tenant ID)"
+                          data-testid="input-tenant-id"
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        Use "common" for multi-tenant or your specific tenant ID
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <Button 
+                  type="submit" 
+                  disabled={saveConfigMutation.isPending}
+                  data-testid="button-save-credentials"
+                >
+                  {saveConfigMutation.isPending ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Key className="h-4 w-4 mr-2" />
+                      Save Credentials
+                    </>
+                  )}
+                </Button>
+              </form>
+            </Form>
+
+            <Separator />
+
+            <div className="text-xs text-muted-foreground space-y-1">
+              <p>📚 <strong>Need help?</strong> See OUTLOOK_SETUP.md for complete Azure app registration instructions.</p>
+              <p>🔒 <strong>Security:</strong> Credentials are stored securely in your Supabase database.</p>
+            </div>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>
