@@ -20,8 +20,8 @@ export function StatsCard({ title, value, icon: Icon, trend, description }: Stat
           <p className="text-sm text-muted-foreground uppercase tracking-wider font-semibold">
             {title}
           </p>
-          <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
-            <Icon className="h-5 w-5 text-primary" />
+          <div className="h-10 w-10 rounded-md bg-accent/20 flex items-center justify-center">
+            <Icon className="h-5 w-5 text-accent" />
           </div>
         </div>
         <div className="space-y-1">

@@ -69,7 +69,7 @@ export default function Dashboard() {
               <RefreshCw className="h-4 w-4 mr-2" />
               Sync Now
             </Button>
-            <Button data-testid="button-new-campaign">
+            <Button className="bg-accent text-accent-foreground hover:bg-accent/90" data-testid="button-new-campaign">
               <Plus className="h-4 w-4 mr-2" />
               New Campaign
             </Button>
@@ -102,7 +102,7 @@ export default function Dashboard() {
             title="Next Scheduled"
             value={nextScheduled?.name || "None"}
             icon={Calendar}
-            description={nextScheduled ? new Date(nextScheduled.scheduledDate).toLocaleDateString() : "No upcoming campaigns"}
+            description={nextScheduled?.scheduledDate ? new Date(nextScheduled.scheduledDate).toLocaleDateString() : "No upcoming campaigns"}
           />
         </div>
 

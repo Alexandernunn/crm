@@ -28,12 +28,12 @@ interface CampaignCardProps {
   onDelete?: (campaign: Campaign) => void;
 }
 
-const statusColors = {
+const statusVariants: Record<string, "secondary" | "accent"> = {
   draft: "secondary",
-  scheduled: "default",
+  scheduled: "accent",
   sent: "secondary",
-  active: "default",
-} as const;
+  active: "accent",
+};
 
 export function CampaignCard({ campaign, onView, onEdit, onDelete }: CampaignCardProps) {
   return (
@@ -50,9 +50,21 @@ export function CampaignCard({ campaign, onView, onEdit, onDelete }: CampaignCar
             <p className="text-sm text-muted-foreground truncate">{campaign.subject}</p>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant={statusColors[campaign.status]} data-testid={`badge-status-${campaign.id}`}>
-              {campaign.status}
-            </Badge>
+            {statusVariants[campaign.status] === "accent" ? (
+              <Badge 
+                className="bg-accent/20 text-accent hover:bg-accent/30 border-0"
+                data-testid={`badge-status-${campaign.id}`}
+              >
+                {campaign.status}
+              </Badge>
+            ) : (
+              <Badge 
+                variant={statusVariants[campaign.status]} 
+                data-testid={`badge-status-${campaign.id}`}
+              >
+                {campaign.status}
+              </Badge>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button

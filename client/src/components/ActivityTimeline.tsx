@@ -17,10 +17,10 @@ const activityIcons = {
 };
 
 const activityColors = {
-  email_sent: "text-blue-600 dark:text-blue-500",
+  email_sent: "text-accent",
   contact_added: "text-green-600 dark:text-green-500",
-  campaign_scheduled: "text-purple-600 dark:text-purple-500",
-  sync_completed: "text-orange-600 dark:text-orange-500",
+  campaign_scheduled: "text-accent",
+  sync_completed: "text-accent",
 };
 
 interface ActivityTimelineProps {

@@ -97,8 +97,7 @@ export function ContactCard({ contact, onEmail, onEdit, onDelete }: ContactCardP
             {contact.tags.map((tag) => (
               <Badge
                 key={tag}
-                variant="secondary"
-                className="text-xs"
+                className="text-xs bg-accent/20 text-accent hover:bg-accent/30 border-0"
                 data-testid={`badge-tag-${tag.toLowerCase()}`}
               >
                 {tag}

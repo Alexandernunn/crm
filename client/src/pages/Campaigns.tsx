@@ -61,7 +61,7 @@ export default function Campaigns() {
               Create and manage your email campaigns
             </p>
           </div>
-          <Button data-testid="button-create-new-campaign">
+          <Button className="bg-accent text-accent-foreground hover:bg-accent/90" data-testid="button-create-new-campaign">
             <Plus className="h-4 w-4 mr-2" />
             Create Campaign
           </Button>

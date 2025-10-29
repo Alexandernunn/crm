@@ -66,7 +66,7 @@ export default function Contacts() {
               Manage and organize your contact relationships
             </p>
           </div>
-          <Button data-testid="button-add-new-contact">
+          <Button className="bg-accent text-accent-foreground hover:bg-accent/90" data-testid="button-add-new-contact">
             <Plus className="h-4 w-4 mr-2" />
             Add Contact
           </Button>

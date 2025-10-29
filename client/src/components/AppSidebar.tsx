@@ -60,8 +60,8 @@ export function AppSidebar() {
     <Sidebar data-testid="sidebar-main">
       <SidebarHeader className="p-4 border-b border-sidebar-border">
         <div className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center">
-            <MailOpen className="h-5 w-5 text-primary-foreground" />
+          <div className="h-8 w-8 rounded-md bg-accent flex items-center justify-center">
+            <MailOpen className="h-5 w-5 text-accent-foreground" />
           </div>
           <div>
             <h2 className="font-semibold text-sm">CRM Platform</h2>
@@ -89,7 +89,7 @@ export function AppSidebar() {
                         <span>{item.title}</span>
                       </div>
                       {item.badge && (
-                        <Badge variant="secondary" className="ml-auto text-xs">
+                        <Badge className="ml-auto text-xs bg-accent/20 text-accent hover:bg-accent/30 border-0">
                           {item.badge}
                         </Badge>
                       )}
