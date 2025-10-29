@@ -61,6 +61,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ error: error.errors });
       }
+      if (error.message === 'NOT_FOUND') {
+        return res.status(404).json({ error: "Contact not found" });
+      }
       res.status(500).json({ error: error.message });
     }
   });
@@ -119,6 +122,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ error: error.errors });
+      }
+      if (error.message === 'NOT_FOUND') {
+        return res.status(404).json({ error: "Campaign not found" });
       }
       res.status(500).json({ error: error.message });
     }

@@ -12,6 +12,34 @@ import type {
 } from "@shared/schema";
 import { supabase } from "./supabase";
 
+function toCamelCase(obj: any): any {
+  if (Array.isArray(obj)) {
+    return obj.map(item => toCamelCase(item));
+  }
+  if (obj !== null && typeof obj === 'object' && !(obj instanceof Date)) {
+    return Object.keys(obj).reduce((acc: any, key: string) => {
+      const camelKey = key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+      acc[camelKey] = toCamelCase(obj[key]);
+      return acc;
+    }, {});
+  }
+  return obj;
+}
+
+function toSnakeCase(obj: any): any {
+  if (Array.isArray(obj)) {
+    return obj.map(item => toSnakeCase(item));
+  }
+  if (obj !== null && typeof obj === 'object' && !(obj instanceof Date)) {
+    return Object.keys(obj).reduce((acc: any, key: string) => {
+      const snakeKey = key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
+      acc[snakeKey] = toSnakeCase(obj[key]);
+      return acc;
+    }, {});
+  }
+  return obj;
+}
+
 export interface IStorage {
   // Users
   getUser(id: string): Promise<User | undefined>;
@@ -60,7 +88,7 @@ export class SupabaseStorage implements IStorage {
       .single();
     
     if (error) return undefined;
-    return data as User;
+    return toCamelCase(data) as User;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
@@ -71,18 +99,19 @@ export class SupabaseStorage implements IStorage {
       .single();
     
     if (error) return undefined;
-    return data as User;
+    return toCamelCase(data) as User;
   }
 
   async createUser(user: InsertUser): Promise<User> {
+    const snakeUser = toSnakeCase(user);
     const { data, error } = await supabase
       .from('users')
-      .insert(user)
+      .insert(snakeUser)
       .select()
       .single();
     
     if (error) throw new Error(error.message);
-    return data as User;
+    return toCamelCase(data) as User;
   }
 
   // Contacts
@@ -99,7 +128,7 @@ export class SupabaseStorage implements IStorage {
     
     const { data, error } = await query;
     if (error) throw new Error(error.message);
-    return data as Contact[];
+    return toCamelCase(data) as Contact[];
   }
 
   async getContact(id: string): Promise<Contact | undefined> {
@@ -110,13 +139,14 @@ export class SupabaseStorage implements IStorage {
       .single();
     
     if (error) return undefined;
-    return data as Contact;
+    return toCamelCase(data) as Contact;
   }
 
   async createContact(contact: InsertContact): Promise<Contact> {
+    const snakeContact = toSnakeCase(contact);
     const { data, error } = await supabase
       .from('contacts')
-      .insert(contact)
+      .insert(snakeContact)
       .select()
       .single();
     
@@ -129,19 +159,25 @@ export class SupabaseStorage implements IStorage {
       description: `${contact.name} from ${contact.company || 'Unknown Company'}`,
     });
     
-    return data as Contact;
+    return toCamelCase(data) as Contact;
   }
 
   async updateContact(id: string, contact: Partial<InsertContact>): Promise<Contact> {
+    const snakeContact = toSnakeCase(contact);
     const { data, error } = await supabase
       .from('contacts')
-      .update(contact)
+      .update(snakeContact)
       .eq('id', id)
       .select()
       .single();
     
-    if (error) throw new Error(error.message);
-    return data as Contact;
+    if (error) {
+      if (error.code === 'PGRST116') {
+        throw new Error('NOT_FOUND');
+      }
+      throw new Error(error.message);
+    }
+    return toCamelCase(data) as Contact;
   }
 
   async deleteContact(id: string): Promise<void> {
@@ -163,7 +199,7 @@ export class SupabaseStorage implements IStorage {
     
     const { data, error } = await query;
     if (error) throw new Error(error.message);
-    return data as Campaign[];
+    return toCamelCase(data) as Campaign[];
   }
 
   async getCampaign(id: string): Promise<Campaign | undefined> {
@@ -174,13 +210,14 @@ export class SupabaseStorage implements IStorage {
       .single();
     
     if (error) return undefined;
-    return data as Campaign;
+    return toCamelCase(data) as Campaign;
   }
 
   async createCampaign(campaign: InsertCampaign): Promise<Campaign> {
+    const snakeCampaign = toSnakeCase(campaign);
     const { data, error } = await supabase
       .from('campaigns')
-      .insert(campaign)
+      .insert(snakeCampaign)
       .select()
       .single();
     
@@ -193,14 +230,14 @@ export class SupabaseStorage implements IStorage {
       description: `${campaign.name} created`,
     });
     
-    return data as Campaign;
+    return toCamelCase(data) as Campaign;
   }
 
   async updateCampaign(id: string, campaign: Partial<InsertCampaign>): Promise<Campaign> {
-    const updateData = {
+    const updateData = toSnakeCase({
       ...campaign,
       updatedAt: new Date(),
-    };
+    });
     
     const { data, error } = await supabase
       .from('campaigns')
@@ -209,8 +246,13 @@ export class SupabaseStorage implements IStorage {
       .select()
       .single();
     
-    if (error) throw new Error(error.message);
-    return data as Campaign;
+    if (error) {
+      if (error.code === 'PGRST116') {
+        throw new Error('NOT_FOUND');
+      }
+      throw new Error(error.message);
+    }
+    return toCamelCase(data) as Campaign;
   }
 
   async deleteCampaign(id: string): Promise<void> {
@@ -231,18 +273,19 @@ export class SupabaseStorage implements IStorage {
       .limit(limit);
     
     if (error) throw new Error(error.message);
-    return data as Activity[];
+    return toCamelCase(data) as Activity[];
   }
 
   async createActivity(activity: InsertActivity): Promise<Activity> {
+    const snakeActivity = toSnakeCase(activity);
     const { data, error } = await supabase
       .from('activities')
-      .insert(activity)
+      .insert(snakeActivity)
       .select()
       .single();
     
     if (error) throw new Error(error.message);
-    return data as Activity;
+    return toCamelCase(data) as Activity;
   }
 
   // Email Interactions
@@ -254,7 +297,7 @@ export class SupabaseStorage implements IStorage {
       .order('created_at', { ascending: false });
     
     if (error) throw new Error(error.message);
-    return data as EmailInteraction[];
+    return toCamelCase(data) as EmailInteraction[];
   }
 
   async getInteractionsByCampaign(campaignId: string): Promise<EmailInteraction[]> {
@@ -265,18 +308,19 @@ export class SupabaseStorage implements IStorage {
       .order('created_at', { ascending: false });
     
     if (error) throw new Error(error.message);
-    return data as EmailInteraction[];
+    return toCamelCase(data) as EmailInteraction[];
   }
 
   async createInteraction(interaction: InsertEmailInteraction): Promise<EmailInteraction> {
+    const snakeInteraction = toSnakeCase(interaction);
     const { data, error } = await supabase
       .from('email_interactions')
-      .insert(interaction)
+      .insert(snakeInteraction)
       .select()
       .single();
     
     if (error) throw new Error(error.message);
-    return data as EmailInteraction;
+    return toCamelCase(data) as EmailInteraction;
   }
 
   // Analytics
