@@ -1,27 +1,58 @@
-# CRM Platform Design Guidelines
+# CRM Platform Design Guidelines - Detroit Tigers Theme
 
-## Design Approach: Microsoft Fluent Design System
+## Design Approach: Detroit Tigers Brand Identity
 
-**Justification**: Given the core Outlook integration and enterprise CRM context, Fluent Design provides the optimal foundation. Users familiar with Microsoft products will experience intuitive navigation, and the system excels at data-dense interfaces with excellent component patterns for tables, forms, and dashboards.
+**Theme**: Professional CRM interface inspired by the Detroit Tigers baseball team's iconic navy and orange color scheme, creating an energetic yet professional atmosphere.
 
 **Key Design Principles**:
-- Clarity over decoration - information hierarchy drives every decision
-- Consistent, predictable patterns across all views
-- Efficient workflows minimize clicks to accomplish tasks
-- Professional aesthetic that conveys reliability and trustworthiness
+- Bold Tigers colors drive visual hierarchy and brand identity
+- Navy provides professional foundation with excellent readability
+- Orange creates energetic accents for key actions and highlights
+- Consistent patterns across all views maintain usability
+- Clean, modern interface that balances sports energy with business professionalism
+
+---
+
+## Color System - Detroit Tigers Navy & Orange
+
+### Primary Colors (Navy)
+- **Primary**: Navy blue - main brand color for headers, primary buttons, important text
+- **Primary Variants**: Lighter and darker shades for hover states and depth
+
+### Accent Colors (Orange)
+- **Accent**: Vibrant Tigers orange - calls-to-action, highlights, active states
+- **Accent Variants**: Lighter tints for hover effects, darker shades for active states
+
+### Neutral Colors
+- **Background**: Clean white/light gray for content areas
+- **Surface**: Subtle gray for cards and elevated elements
+- **Text**: Navy for primary text, gray for secondary text
+- **Borders**: Light gray for subtle dividers
+
+### Semantic Colors
+- **Success**: Green (approval, successful syncs)
+- **Warning**: Amber (cautions, pending items)
+- **Destructive**: Red (errors, delete actions)
+- **Info**: Light blue (informational messages)
+
+**Color Usage Guidelines**:
+- Navy: Navigation, headers, primary buttons, important headings
+- Orange: Call-to-action buttons, active states, highlights, badges
+- White/Light backgrounds: Main content areas for maximum readability
+- Use orange sparingly for maximum impact on key actions
 
 ---
 
 ## Typography System
 
-**Font Family**: Segoe UI (web-safe Fluent standard) or Inter (Google Fonts alternative)
+**Font Family**: Inter (Google Fonts) with Segoe UI fallback
 
 **Type Scale**:
-- **Page Titles**: 32px, semibold (Dashboard, Contacts, Campaigns)
-- **Section Headers**: 24px, semibold (Campaign Builder sections, Contact Details)
+- **Page Titles**: 32px, semibold, navy color
+- **Section Headers**: 24px, semibold, navy color
 - **Card/Module Titles**: 18px, semibold
-- **Body Text**: 14px, regular (table content, form labels, descriptions)
-- **Metadata/Captions**: 12px, regular (timestamps, counts, status indicators)
+- **Body Text**: 14px, regular
+- **Metadata/Captions**: 12px, regular
 - **Table Headers**: 12px, semibold, uppercase with letter-spacing
 
 **Line Heights**: 1.5 for body text, 1.3 for headings
@@ -38,7 +69,7 @@
 - Large section breaks: `mb-12` or `mb-16`
 
 **Container Strategy**:
-- Sidebar navigation: Fixed `w-64` (256px)
+- Sidebar navigation: Fixed `w-64` (256px) with navy background
 - Main content area: `max-w-7xl` with `px-6` or `px-8`
 - Modals/dialogs: `max-w-2xl` or `max-w-4xl` depending on content
 - Forms: `max-w-3xl` for optimal readability
@@ -46,120 +77,88 @@
 **Grid Systems**:
 - Dashboard cards: `grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6`
 - Campaign list: Single column with full-width cards
-- Contact detail split: `grid-cols-1 lg:grid-cols-3 gap-8` (2-col info + 1-col sidebar)
+- Contact detail split: `grid-cols-1 lg:grid-cols-3 gap-8`
 
 ---
 
 ## Component Library
 
 ### Navigation
-- **Sidebar Navigation**: Fixed left sidebar (w-64) with logo, main sections (Dashboard, Contacts, Campaigns, Analytics, Settings), active state indication, icon + label pattern
-- **Top Bar**: Breadcrumbs on left, search bar center, user profile/notifications right
-- **Tabs**: For sub-navigation within sections (All Contacts / Tagged / Recent)
+- **Sidebar Navigation**: Navy background with white/light text, orange accent for active items
+- **Active States**: Orange left border or background highlight
+- **Hover States**: Subtle lightening of background
+
+### Buttons
+- **Primary Buttons**: Orange background, white text - for main actions (Create Campaign, Sync Now, Send)
+- **Secondary Buttons**: Navy border, navy text - for auxiliary actions (Cancel, Save Draft)
+- **Ghost Buttons**: Transparent with navy text for tertiary actions
+- **Destructive Buttons**: Red background for delete/remove actions
 
 ### Data Display Components
-- **Contact Cards**: Compact cards showing avatar, name, company, tags, last contact date, quick actions
-- **Data Tables**: 
-  - Sortable columns with hover states
-  - Row selection with checkboxes
-  - Pagination footer
-  - Inline action buttons (edit, delete, tag)
-  - Alternating row treatment for scannability
-- **Stats Cards**: 3-4 cards in top section showing key metrics (Total Contacts, Active Campaigns, Email Open Rate, Recent Syncs) with large number, label, and trend indicator
-- **Activity Timeline**: Chronological list with icons, timestamps, and descriptions for contact history
+- **Contact Cards**: White background with navy text, orange tags/badges
+- **Stats Cards**: Large numbers in navy, orange trend indicators
+- **Tables**: Navy headers, alternating row backgrounds for scannability
+- **Activity Timeline**: Navy icons, orange highlights for important events
 
 ### Forms & Input Components
-- **Text Inputs**: Clear labels above, helper text below, validation states
-- **Segmentation Builder**: Tag selector with multi-select chips, filter criteria builder with + Add Condition button
-- **Email Template Editor**: 
-  - Rich text toolbar
-  - Personalization token dropdown ({firstName}, {company}, etc.)
-  - Preview panel side-by-side
-  - Subject line field prominent at top
-- **Date/Time Pickers**: For campaign scheduling
-- **Toggle Switches**: For campaign status, auto-sync settings
+- **Input Fields**: Navy labels, orange focus rings
+- **Segmentation Builder**: Orange tag chips, navy filter criteria
+- **Toggle Switches**: Orange when active
+- **Date Pickers**: Navy headers, orange selected dates
 
-### Action Components
-- **Primary Buttons**: Prominent for main actions (Create Campaign, Sync Now, Send Email) - use `px-6 py-3 rounded-lg`
-- **Secondary Buttons**: Outlined style for auxiliary actions (Cancel, Save Draft)
-- **Icon Buttons**: For table actions, delete, edit - use `p-2 rounded`
-- **Floating Action Button**: Bottom-right for quick "Add Contact" or "New Campaign"
+### Badges & Tags
+- **Primary Badges**: Orange background for status, categories
+- **Secondary Badges**: Navy outline for less prominent tags
+- **Count Badges**: Orange circles with white numbers
 
-### Overlays & Modals
-- **Modal Dialogs**: Centered with backdrop blur, max-w-2xl for forms, max-w-4xl for campaign preview
-- **Slide-out Panels**: Right-side panel (w-96 or w-1/3) for quick contact details or campaign settings
-- **Toast Notifications**: Top-right corner for success/error feedback
-- **Confirmation Dialogs**: Simple modal for destructive actions
-
-### Specialized CRM Components
-- **Client Profile View**: 
-  - Header with avatar, name, company, tags
-  - 3-column layout: Contact info | Interaction history | Quick actions
-  - Related campaigns section
-  - Notes/comments area
-- **Campaign Builder Flow**:
-  - Step indicator (1. Select Recipients → 2. Design Email → 3. Schedule → 4. Review)
-  - Full-width workspace with sidebar for settings
-  - Recipient count and segment preview
-- **Dashboard Widgets**:
-  - Recent activity feed
-  - Campaign performance charts (bar charts for open rates)
-  - Quick actions module
-  - Sync status indicator
+### Charts & Visualizations
+- **Primary Data**: Orange bars/lines for main metrics
+- **Secondary Data**: Navy for comparison data
+- **Grid Lines**: Light gray for readability
+- **Backgrounds**: White/subtle gray
 
 ---
 
 ## Animations
 
-**Minimal, purposeful motion only**:
-- Hover states: Subtle scale (1.02) or opacity change on cards
-- Loading states: Simple spinner for data fetching
-- Transitions: 150-200ms ease for state changes
-- NO scroll animations, parallax, or decorative motion
+**Minimal, purposeful motion**:
+- Hover states: Subtle scale or color shift
+- Loading states: Orange spinner
+- Transitions: 150-200ms ease
+- Orange glow effect on important CTAs
 
 ---
 
 ## Page-Specific Layouts
 
 ### Dashboard
-- Top stats grid (4 cards)
-- Two-column: Activity feed (left 2/3) + Quick actions sidebar (right 1/3)
-- Recent campaigns table below
+- Navy header with white text
+- Orange stat highlights
+- Navy/orange chart visualizations
 
 ### Contacts List
-- Search bar and filter controls at top
-- Bulk action toolbar (appears when items selected)
-- Grid or table view toggle
-- Main content area with contact cards or table rows
-- Right sidebar for filters/segments
+- Orange "Add Contact" button
+- Navy table headers
+- Orange tag badges
 
 ### Campaign Builder
-- Left sidebar: Template library or saved segments
-- Center: Email editor with live preview
-- Right sidebar: Campaign settings, scheduling, send options
-- Fixed bottom bar: Save Draft, Preview, Schedule buttons
+- Orange primary action buttons
+- Navy text editor controls
+- Orange schedule highlights
 
-### Contact Detail Page
-- Breadcrumb navigation
-- Large header with contact info and primary actions
-- Tabbed interface: Overview / Emails / Activities / Notes
-- Timeline of interactions in main content area
-
-### Analytics Dashboard
-- Date range selector at top
-- Key metrics cards
-- Charts in 2-column grid (open rates, click rates, response rates)
-- Campaign comparison table
+### Settings
+- Orange "Save" buttons
+- Navy section headers
+- Orange success indicators
 
 ---
 
 ## Critical UX Patterns
 
-- **Empty States**: Friendly illustrations + clear CTA when no data (no contacts, no campaigns)
-- **Bulk Actions**: Checkbox selection with action toolbar appearing at top
-- **Inline Editing**: Click-to-edit for contact fields without modal
-- **Search Everywhere**: Global search with scoped results (Contacts, Campaigns, Tags)
-- **Undo Actions**: Toast with undo option for destructive actions
-- **Loading States**: Skeleton screens for tables, spinners for quick actions
+- **Empty States**: Navy illustrations with orange CTA buttons
+- **Success Messages**: Green checkmark with orange accent
+- **Loading States**: Orange spinners and progress bars
+- **Active States**: Orange highlights and indicators
+- **Hover Effects**: Smooth transitions with orange accents
 
-This design creates a professional, efficient CRM interface that prioritizes data clarity and workflow efficiency over visual decoration.
+This design creates a bold, energetic CRM interface that celebrates Detroit Tigers branding while maintaining professional usability and clarity.
