@@ -1,12 +1,101 @@
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import { CheckCircle2, AlertCircle, MailOpen } from "lucide-react";
+import { CheckCircle2, AlertCircle, MailOpen, RefreshCw } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Settings() {
+  const [outlookConnected, setOutlookConnected] = useState(false);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const { toast } = useToast();
+
+  useEffect(() => {
+    // Listen for OAuth callback message
+    const handleMessage = (event: MessageEvent) => {
+      if (event.data.type === 'MICROSOFT_AUTH_SUCCESS') {
+        setAccessToken(event.data.accessToken);
+        setOutlookConnected(true);
+        // Store tokens in localStorage (in production, store securely on backend)
+        localStorage.setItem('microsoft_access_token', event.data.accessToken);
+        localStorage.setItem('microsoft_refresh_token', event.data.refreshToken);
+        
+        toast({
+          title: "Outlook Connected!",
+          description: "Your Microsoft account has been connected successfully.",
+        });
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+
+    // Check if already connected
+    const savedToken = localStorage.getItem('microsoft_access_token');
+    if (savedToken) {
+      setAccessToken(savedToken);
+      setOutlookConnected(true);
+    }
+
+    return () => window.removeEventListener('message', handleMessage);
+  }, [toast]);
+
+  const connectOutlook = async () => {
+    try {
+      const response = await fetch('/api/auth/microsoft');
+      const { authUrl } = await response.json();
+      
+      // Open OAuth window
+      window.open(authUrl, 'Microsoft Login', 'width=600,height=700');
+    } catch (error) {
+      toast({
+        title: "Connection Failed",
+        description: "Could not connect to Microsoft. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const disconnectOutlook = () => {
+    localStorage.removeItem('microsoft_access_token');
+    localStorage.removeItem('microsoft_refresh_token');
+    setAccessToken(null);
+    setOutlookConnected(false);
+    
+    toast({
+      title: "Outlook Disconnected",
+      description: "Your Microsoft account has been disconnected.",
+    });
+  };
+
+  const syncMutation = useMutation({
+    mutationFn: async () => {
+      if (!accessToken) throw new Error('Not connected');
+      
+      return await apiRequest('POST', '/api/outlook/sync-contacts', {
+        accessToken,
+      });
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/contacts'] });
+      toast({
+        title: "Sync Complete!",
+        description: `Imported ${data.imported} contacts, updated ${data.updated} contacts.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Sync Failed",
+        description: "Could not sync contacts. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   return (
     <div className="flex-1 overflow-auto">
       <div className="max-w-4xl mx-auto p-6 space-y-6">
@@ -25,63 +114,83 @@ export default function Settings() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center justify-between p-4 border rounded-md">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
-                  <MailOpen className="h-6 w-6 text-primary" />
+            {outlookConnected ? (
+              <>
+                <div className="flex items-center justify-between p-4 border rounded-md">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
+                      <MailOpen className="h-6 w-6 text-primary" />
+                    </div>
+                    <div>
+                      <p className="font-medium">Microsoft Outlook</p>
+                      <p className="text-sm text-muted-foreground">Connected and ready to sync</p>
+                    </div>
+                  </div>
+                  <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-500" />
                 </div>
-                <div>
-                  <p className="font-medium">Microsoft Outlook</p>
-                  <p className="text-sm text-muted-foreground">Connected as user@example.com</p>
+
+                <Separator />
+
+                <div className="space-y-4">
+                  <Button 
+                    onClick={() => syncMutation.mutate()}
+                    disabled={syncMutation.isPending}
+                    data-testid="button-sync-now"
+                    className="w-full"
+                  >
+                    {syncMutation.isPending ? (
+                      <>
+                        <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                        Syncing Contacts...
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="h-4 w-4 mr-2" />
+                        Sync Contacts Now
+                      </>
+                    )}
+                  </Button>
                 </div>
+
+                <Separator />
+
+                <div className="flex gap-2">
+                  <Button 
+                    variant="outline" 
+                    onClick={connectOutlook}
+                    data-testid="button-reconnect-outlook"
+                  >
+                    Reconnect Account
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    className="text-destructive"
+                    onClick={disconnectOutlook}
+                    data-testid="button-disconnect-outlook"
+                  >
+                    Disconnect
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div className="text-center py-8">
+                <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
+                  <MailOpen className="h-8 w-8 text-primary" />
+                </div>
+                <h3 className="font-semibold mb-2">Connect Your Outlook Account</h3>
+                <p className="text-sm text-muted-foreground mb-6">
+                  Sync contacts and send campaigns through Microsoft Outlook
+                </p>
+                <Button onClick={connectOutlook} data-testid="button-connect-outlook">
+                  Connect to Outlook
+                </Button>
+                <p className="text-xs text-muted-foreground mt-4">
+                  You'll need to complete Azure app registration first.
+                  <br />
+                  See SETUP.md for instructions.
+                </p>
               </div>
-              <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-500" />
-            </div>
-
-            <Separator />
-
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label htmlFor="auto-sync">Automatic Sync</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Automatically sync contacts every hour
-                  </p>
-                </div>
-                <Switch id="auto-sync" defaultChecked data-testid="switch-auto-sync" />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label htmlFor="sync-calendar">Sync Calendar Events</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Include calendar events in contact timeline
-                  </p>
-                </div>
-                <Switch id="sync-calendar" data-testid="switch-sync-calendar" />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label htmlFor="import-emails">Import Email History</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Analyze past emails for contact insights
-                  </p>
-                </div>
-                <Switch id="import-emails" defaultChecked data-testid="switch-import-emails" />
-              </div>
-            </div>
-
-            <Separator />
-
-            <div className="flex gap-2">
-              <Button variant="outline" data-testid="button-reconnect-outlook">
-                Reconnect Account
-              </Button>
-              <Button variant="outline" className="text-destructive" data-testid="button-disconnect-outlook">
-                Disconnect
-              </Button>
-            </div>
+            )}
           </CardContent>
         </Card>
 
@@ -182,7 +291,7 @@ export default function Settings() {
             <div className="flex items-center justify-between">
               <div>
                 <Label htmlFor="notify-weekly">Weekly Summary</Label>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-muted-foreground">
                   Receive weekly performance reports
                 </p>
               </div>

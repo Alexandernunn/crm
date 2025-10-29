@@ -3,6 +3,8 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertContactSchema, insertCampaignSchema, insertActivitySchema } from "@shared/schema";
 import { z } from "zod";
+import { getAuthCodeUrl, acquireTokenByCode, getGraphClient } from "./microsoft-auth";
+import { syncContactsFromOutlook } from "./microsoft-sync";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Contacts routes
@@ -168,6 +170,129 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const stats = await storage.getStats();
       res.json(stats);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Microsoft OAuth routes
+  app.get("/api/auth/microsoft", async (req, res) => {
+    try {
+      const authUrl = await getAuthCodeUrl();
+      res.json({ authUrl });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/auth/microsoft/callback", async (req, res) => {
+    try {
+      const { code } = req.query;
+      
+      if (!code || typeof code !== 'string') {
+        return res.status(400).send('Missing authorization code');
+      }
+
+      const tokenResponse = await acquireTokenByCode(code);
+      
+      // Store tokens in session or database (for demo, we'll send to frontend)
+      // In production, store securely and associate with user
+      
+      res.send(`
+        <html>
+          <body>
+            <h1>Microsoft Account Connected!</h1>
+            <p>You can close this window and return to the application.</p>
+            <script>
+              window.opener.postMessage({ 
+                type: 'MICROSOFT_AUTH_SUCCESS', 
+                accessToken: '${tokenResponse.accessToken}',
+                refreshToken: '${tokenResponse.refreshToken}'
+              }, '*');
+              setTimeout(() => window.close(), 2000);
+            </script>
+          </body>
+        </html>
+      `);
+    } catch (error: any) {
+      res.status(500).send(`Authentication failed: ${error.message}`);
+    }
+  });
+
+  // Microsoft sync routes
+  app.post("/api/outlook/sync-contacts", async (req, res) => {
+    try {
+      const { accessToken } = req.body;
+      
+      if (!accessToken) {
+        return res.status(400).json({ error: 'Access token required' });
+      }
+
+      const result = await syncContactsFromOutlook(accessToken);
+      res.json(result);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/outlook/send-campaign", async (req, res) => {
+    try {
+      const { accessToken, campaignId } = req.body;
+      
+      if (!accessToken || !campaignId) {
+        return res.status(400).json({ error: 'Access token and campaign ID required' });
+      }
+
+      const campaign = await storage.getCampaign(campaignId);
+      if (!campaign) {
+        return res.status(404).json({ error: 'Campaign not found' });
+      }
+
+      const graphClient = getGraphClient(accessToken);
+      
+      // Get campaign recipients based on segment criteria
+      const contacts = await storage.getContacts(campaign.segmentCriteria as any);
+      
+      let sentCount = 0;
+      for (const contact of contacts) {
+        try {
+          await graphClient.api('/me/sendMail').post({
+            message: {
+              subject: campaign.subject,
+              body: {
+                contentType: 'HTML',
+                content: campaign.body || '',
+              },
+              toRecipients: [{
+                emailAddress: {
+                  address: contact.email,
+                  name: contact.name,
+                },
+              }],
+            },
+          });
+          
+          // Track email sent
+          await storage.createInteraction({
+            contactId: contact.id,
+            campaignId: campaign.id,
+            sentAt: new Date(),
+          });
+          
+          sentCount++;
+        } catch (emailError) {
+          console.error(`Failed to send to ${contact.email}:`, emailError);
+        }
+      }
+
+      // Update campaign status
+      await storage.updateCampaign(campaignId, {
+        status: 'sent',
+        sentDate: new Date(),
+        recipientCount: sentCount,
+      });
+
+      res.json({ success: true, sentCount });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
