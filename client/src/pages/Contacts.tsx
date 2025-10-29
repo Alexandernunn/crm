@@ -11,84 +11,50 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Plus, Search, Filter } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { formatDistanceToNow } from "date-fns";
 
 export default function Contacts() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState("all");
+  const { toast } = useToast();
 
-  // todo: remove mock functionality
-  const mockContacts: Contact[] = [
-    {
-      id: "1",
-      name: "Sarah Johnson",
-      email: "sarah.j@techcorp.com",
-      company: "TechCorp",
-      jobTitle: "Product Manager",
-      tags: ["VIP", "Enterprise"],
-      lastContact: "2 days ago",
+  const { data: contacts = [], isLoading } = useQuery<Contact[]>({
+    queryKey: ['/api/contacts', { search: searchQuery || undefined, tags: selectedTag !== "all" ? [selectedTag] : undefined }],
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await apiRequest("DELETE", `/api/contacts/${id}`);
     },
-    {
-      id: "2",
-      name: "Michael Chen",
-      email: "m.chen@startup.io",
-      company: "StartupIO",
-      jobTitle: "CTO",
-      tags: ["Tech", "Startup"],
-      lastContact: "1 week ago",
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/contacts'] });
+      toast({
+        title: "Contact deleted",
+        description: "The contact has been removed successfully.",
+      });
     },
-    {
-      id: "3",
-      name: "Emily Rodriguez",
-      email: "emily@designco.com",
-      company: "DesignCo",
-      jobTitle: "Creative Director",
-      tags: ["Design", "Agency"],
-      lastContact: "3 days ago",
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete contact. Please try again.",
+        variant: "destructive",
+      });
     },
-    {
-      id: "4",
-      name: "David Park",
-      email: "david.park@enterprise.com",
-      company: "Enterprise Solutions",
-      jobTitle: "VP of Sales",
-      tags: ["VIP", "Enterprise", "Sales"],
-      lastContact: "5 hours ago",
-    },
-    {
-      id: "5",
-      name: "Lisa Anderson",
-      email: "l.anderson@marketing.agency",
-      company: "Marketing Agency",
-      jobTitle: "Marketing Director",
-      tags: ["Marketing", "Agency"],
-      lastContact: "1 week ago",
-    },
-    {
-      id: "6",
-      name: "James Wilson",
-      email: "j.wilson@fintech.com",
-      company: "FinTech Plus",
-      jobTitle: "CEO",
-      tags: ["VIP", "Finance", "Executive"],
-      lastContact: "4 days ago",
-    },
-  ];
+  });
 
   const allTags = Array.from(
-    new Set(mockContacts.flatMap((c) => c.tags))
+    new Set(contacts.flatMap((c) => c.tags as string[] || []))
   ).sort();
 
-  const filteredContacts = mockContacts.filter((contact) => {
-    const matchesSearch =
-      contact.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      contact.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      contact.company?.toLowerCase().includes(searchQuery.toLowerCase());
-
-    const matchesTag =
-      selectedTag === "all" || contact.tags.includes(selectedTag);
-
-    return matchesSearch && matchesTag;
-  });
+  const formattedContacts = contacts.map(contact => ({
+    ...contact,
+    lastContact: contact.lastContact 
+      ? formatDistanceToNow(new Date(contact.lastContact), { addSuffix: true })
+      : undefined,
+  }));
 
   return (
     <div className="flex-1 overflow-auto">
@@ -148,32 +114,40 @@ export default function Contacts() {
           </div>
         )}
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredContacts.map((contact) => (
-            <ContactCard
-              key={contact.id}
-              contact={contact}
-              onEmail={(c) => console.log("Email contact:", c)}
-              onEdit={(c) => console.log("Edit contact:", c)}
-              onDelete={(c) => console.log("Delete contact:", c)}
-            />
-          ))}
-        </div>
-
-        {filteredContacts.length === 0 && (
+        {isLoading ? (
           <div className="text-center py-12">
-            <p className="text-muted-foreground">No contacts found matching your filters</p>
-            <Button
-              variant="outline"
-              className="mt-4"
-              onClick={() => {
-                setSearchQuery("");
-                setSelectedTag("all");
-              }}
-            >
-              Clear Filters
-            </Button>
+            <p className="text-muted-foreground">Loading contacts...</p>
           </div>
+        ) : (
+          <>
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {formattedContacts.map((contact) => (
+                <ContactCard
+                  key={contact.id}
+                  contact={contact}
+                  onEmail={(c) => console.log("Email contact:", c)}
+                  onEdit={(c) => console.log("Edit contact:", c)}
+                  onDelete={(c) => deleteMutation.mutate(c.id)}
+                />
+              ))}
+            </div>
+
+            {formattedContacts.length === 0 && (
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">No contacts found matching your filters</p>
+                <Button
+                  variant="outline"
+                  className="mt-4"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSelectedTag("all");
+                  }}
+                >
+                  Clear Filters
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

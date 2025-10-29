@@ -4,9 +4,31 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Users, Mail, TrendingUp, Calendar, Plus, RefreshCw } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { useQuery } from "@tanstack/react-query";
+import type { Activity, Campaign } from "@shared/schema";
+import { formatDistanceToNow } from "date-fns";
+
+interface Stats {
+  totalContacts: number;
+  activeCampaigns: number;
+  avgOpenRate: number;
+  avgClickRate: number;
+}
 
 export default function Dashboard() {
-  // todo: remove mock functionality
+  const { data: stats, isLoading: statsLoading } = useQuery<Stats>({
+    queryKey: ['/api/stats'],
+  });
+
+  const { data: activities, isLoading: activitiesLoading } = useQuery<Activity[]>({
+    queryKey: ['/api/activities'],
+  });
+
+  const { data: campaigns } = useQuery<Campaign[]>({
+    queryKey: ['/api/campaigns'],
+  });
+
+  // todo: remove mock functionality - using static chart data for demo
   const chartData = [
     { month: "Jan", sent: 45, opened: 32 },
     { month: "Feb", sent: 52, opened: 38 },
@@ -16,36 +38,21 @@ export default function Dashboard() {
     { month: "Jun", sent: 67, opened: 50 },
   ];
 
-  const activities = [
-    {
-      id: "1",
-      type: "email_sent" as const,
-      title: "Campaign email sent",
-      description: "Q1 Product Launch sent to 145 recipients",
-      timestamp: "2 hours ago",
-    },
-    {
-      id: "2",
-      type: "contact_added" as const,
-      title: "New contact added",
-      description: "Sarah Johnson from TechCorp",
-      timestamp: "5 hours ago",
-    },
-    {
-      id: "3",
-      type: "campaign_scheduled" as const,
-      title: "Campaign scheduled",
-      description: "Summer Newsletter scheduled for June 15",
-      timestamp: "1 day ago",
-    },
-    {
-      id: "4",
-      type: "sync_completed" as const,
-      title: "Outlook sync completed",
-      description: "12 contacts updated, 3 new contacts added",
-      timestamp: "1 day ago",
-    },
-  ];
+  const formattedActivities = (activities?.map(activity => ({
+    id: activity.id,
+    type: activity.type as "email_sent" | "contact_added" | "campaign_scheduled" | "sync_completed",
+    title: activity.title,
+    description: activity.description,
+    timestamp: formatDistanceToNow(new Date(activity.timestamp), { addSuffix: true }),
+  })) || []) as Array<{
+    id: string;
+    type: "email_sent" | "contact_added" | "campaign_scheduled" | "sync_completed";
+    title: string;
+    description: string;
+    timestamp: string;
+  }>;
+
+  const nextScheduled = campaigns?.find((c) => c.status === 'scheduled');
 
   return (
     <div className="flex-1 overflow-auto">
@@ -72,30 +79,30 @@ export default function Dashboard() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <StatsCard
             title="Total Contacts"
-            value="248"
+            value={statsLoading ? "..." : stats?.totalContacts || 0}
             icon={Users}
             trend={{ value: "12%", isPositive: true }}
             description="from last month"
           />
           <StatsCard
             title="Active Campaigns"
-            value="12"
+            value={statsLoading ? "..." : stats?.activeCampaigns || 0}
             icon={Mail}
             trend={{ value: "3", isPositive: true }}
             description="new this week"
           />
           <StatsCard
             title="Avg Open Rate"
-            value="68%"
+            value={statsLoading ? "..." : `${stats?.avgOpenRate || 0}%`}
             icon={TrendingUp}
             trend={{ value: "5%", isPositive: true }}
             description="vs last month"
           />
           <StatsCard
             title="Next Scheduled"
-            value="June 15"
+            value={nextScheduled?.name || "None"}
             icon={Calendar}
-            description="Summer Newsletter"
+            description={nextScheduled ? new Date(nextScheduled.scheduledDate).toLocaleDateString() : "No upcoming campaigns"}
           />
         </div>
 
@@ -126,7 +133,18 @@ export default function Dashboard() {
             </Card>
           </div>
 
-          <ActivityTimeline activities={activities} />
+          {activitiesLoading ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Recent Activity</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground">Loading...</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <ActivityTimeline activities={formattedActivities} />
+          )}
         </div>
 
         <Card>
