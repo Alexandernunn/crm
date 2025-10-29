@@ -10,7 +10,9 @@ import type {
   User,
   InsertUser,
   OAuthSession,
-  InsertOAuthSession
+  InsertOAuthSession,
+  OAuthConfig,
+  InsertOAuthConfig
 } from "@shared/schema";
 import { supabase } from "./supabase";
 
@@ -84,6 +86,12 @@ export interface IStorage {
   getOAuthSessionByState(state: string): Promise<OAuthSession | undefined>;
   updateOAuthSession(id: string, session: Partial<InsertOAuthSession>): Promise<OAuthSession>;
   deleteExpiredOAuthSessions(): Promise<void>;
+  
+  // OAuth Config
+  getOAuthConfig(): Promise<OAuthConfig | undefined>;
+  createOAuthConfig(config: InsertOAuthConfig): Promise<OAuthConfig>;
+  updateOAuthConfig(id: string, config: Partial<InsertOAuthConfig>): Promise<OAuthConfig>;
+  deleteOAuthConfig(id: string): Promise<void>;
 }
 
 export class SupabaseStorage implements IStorage {
@@ -420,6 +428,55 @@ export class SupabaseStorage implements IStorage {
       .from('oauth_sessions')
       .delete()
       .lt('created_at', oneDayAgo.toISOString());
+  }
+
+  // OAuth Config
+  async getOAuthConfig(): Promise<OAuthConfig | undefined> {
+    const { data, error } = await supabase
+      .from('oauth_config')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single();
+    
+    if (error) return undefined;
+    return toCamelCase(data) as OAuthConfig;
+  }
+
+  async createOAuthConfig(config: InsertOAuthConfig): Promise<OAuthConfig> {
+    const snakeConfig = toSnakeCase(config);
+    const { data, error } = await supabase
+      .from('oauth_config')
+      .insert(snakeConfig)
+      .select()
+      .single();
+    
+    if (error) throw new Error(error.message);
+    return toCamelCase(data) as OAuthConfig;
+  }
+
+  async updateOAuthConfig(id: string, config: Partial<InsertOAuthConfig>): Promise<OAuthConfig> {
+    const snakeConfig = toSnakeCase(config);
+    snakeConfig.updated_at = new Date();
+    
+    const { data, error } = await supabase
+      .from('oauth_config')
+      .update(snakeConfig)
+      .eq('id', id)
+      .select()
+      .single();
+    
+    if (error) throw new Error(error.message);
+    return toCamelCase(data) as OAuthConfig;
+  }
+
+  async deleteOAuthConfig(id: string): Promise<void> {
+    const { error } = await supabase
+      .from('oauth_config')
+      .delete()
+      .eq('id', id);
+    
+    if (error) throw new Error(error.message);
   }
 }
 

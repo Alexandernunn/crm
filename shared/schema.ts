@@ -61,6 +61,15 @@ export const oauthSessions = pgTable("oauth_sessions", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+export const oauthConfig = pgTable("oauth_config", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  clientId: text("client_id").notNull(),
+  clientSecret: text("client_secret").notNull(),
+  tenantId: text("tenant_id").notNull().default("common"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const insertContactSchema = createInsertSchema(contacts).omit({
   id: true,
   createdAt: true,
@@ -92,6 +101,12 @@ export const insertOAuthSessionSchema = createInsertSchema(oauthSessions).omit({
   updatedAt: true,
 });
 
+export const insertOAuthConfigSchema = createInsertSchema(oauthConfig).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 export type Contact = typeof contacts.$inferSelect;
 export type InsertContact = z.infer<typeof insertContactSchema>;
 
@@ -106,6 +121,9 @@ export type InsertActivity = z.infer<typeof insertActivitySchema>;
 
 export type OAuthSession = typeof oauthSessions.$inferSelect;
 export type InsertOAuthSession = z.infer<typeof insertOAuthSessionSchema>;
+
+export type OAuthConfig = typeof oauthConfig.$inferSelect;
+export type InsertOAuthConfig = z.infer<typeof insertOAuthConfigSchema>;
 
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
