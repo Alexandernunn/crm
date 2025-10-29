@@ -125,8 +125,8 @@ export default function Dashboard() {
                         borderRadius: "6px",
                       }}
                     />
-                    <Bar dataKey="sent" fill="hsl(var(--primary))" name="Sent" />
-                    <Bar dataKey="opened" fill="hsl(var(--chart-2))" name="Opened" />
+                    <Bar dataKey="sent" fill="hsl(var(--chart-1))" name="Sent" />
+                    <Bar dataKey="opened" fill="hsl(var(--chart-3))" name="Opened" />
                   </BarChart>
                 </ResponsiveContainer>
               </CardContent>
