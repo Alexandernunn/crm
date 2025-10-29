@@ -59,7 +59,7 @@ export function CampaignCard({ campaign, onView, onEdit, onDelete }: CampaignCar
               </Badge>
             ) : (
               <Badge 
-                variant={statusVariants[campaign.status]} 
+                variant="secondary"
                 data-testid={`badge-status-${campaign.id}`}
               >
                 {campaign.status}
