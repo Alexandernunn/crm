@@ -167,9 +167,12 @@ Preferred communication style: Simple, everyday language.
 - **Settings page** updated with Connect to Outlook functionality
 - **Documentation**: Comprehensive Azure setup guide (OUTLOOK_SETUP.md)
 
-### Security Improvements
-- Lazy MSAL client initialization to prevent crashes when Azure credentials not configured
-- Access tokens stored server-side only
-- State parameter for CSRF protection
-- Origin validation on postMessage callbacks
-- Automatic cleanup of expired OAuth sessions
+### Security Improvements (Production-Ready)
+- **Cryptographic State Generation**: Uses crypto.randomUUID() for CSRF protection
+- **State Replay Prevention**: State invalidated after use, rejects reused states
+- **Server-Side Token Storage**: Tokens never exposed to browser
+- **Automatic Token Refresh**: Refreshes tokens 5 minutes before expiration
+- **Origin Validation**: postMessage callbacks validate origin
+- **Lazy MSAL Initialization**: Prevents crashes when credentials not configured
+- **Session Cleanup**: Automatic deletion of expired OAuth sessions
+- **Error Handling**: Clear distinction between auth failures and server errors
