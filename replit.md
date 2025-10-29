@@ -54,6 +54,11 @@ Preferred communication style: Simple, everyday language.
 - `/api/activities` - Activity feed
 - `/api/stats` - Dashboard statistics
 - `/api/email-interactions` - Email engagement tracking
+- `/api/auth/microsoft` - OAuth authentication flow
+- `/api/auth/microsoft/status` - Connection status check
+- `/api/auth/microsoft/disconnect` - Disconnect Outlook
+- `/api/outlook/sync-contacts` - Sync contacts from Outlook
+- `/api/outlook/send-campaign` - Send campaign via Outlook
 
 **Data Layer**: Storage abstraction pattern
 - Interface-based storage design (IStorage) for flexibility
@@ -72,6 +77,7 @@ Preferred communication style: Simple, everyday language.
 - `campaigns`: Email campaigns with status, metrics, and segmentation criteria (JSONB)
 - `email_interactions`: Tracking for sent, opened, and clicked events
 - `activities`: Activity feed with flexible metadata (JSONB)
+- `oauth_sessions`: Server-side OAuth token storage with CSRF state verification
 
 **Data Characteristics**:
 - UUID primary keys generated via `gen_random_uuid()`
@@ -81,24 +87,32 @@ Preferred communication style: Simple, everyday language.
 
 ### Authentication & Authorization
 
-**Current State**: No authentication implemented
-- Application currently runs without user authentication
-- Designed to be single-tenant in current form
+**Microsoft OAuth Integration**: Implemented with MSAL
+- **OAuth Flow**: Confidential client flow with server-side token storage
+- **Security Features**:
+  - CSRF protection via state parameter verification
+  - Tokens stored server-side in database (not in browser)
+  - Origin validation for postMessage callbacks
+  - Lazy MSAL client initialization (prevents crashes when credentials not set)
+- **Required Secrets**: MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET, MICROSOFT_TENANT_ID
+- **Permissions**: Contacts.ReadWrite, Mail.Send, User.Read, offline_access
+- **Setup**: See OUTLOOK_SETUP.md for Azure app registration instructions
 
-**Future Integration**: Microsoft Graph API
-- Planned OAuth flow for Outlook integration
-- Will require Azure AD app registration
-- Permissions needed: Mail.Read, Contacts.Read, Mail.Send, User.Read
+**Current State**: Single-tenant design
+- OAuth sessions stored globally (production would associate with user IDs)
+- No user authentication implemented (OAuth is for Outlook integration only)
 
 ### External Dependencies
 
-**Microsoft Graph API** (Planned)
+**Microsoft Graph API** (Implemented)
 - **Purpose**: Outlook contact syncing and email sending
 - **Integration Points**: 
-  - Contact import from Outlook
-  - Email campaign delivery via Outlook
-  - Contact sync functionality
-- **Status**: Architecture planned, not yet implemented
+  - OAuth 2.0 authentication with MSAL
+  - Contact import from Outlook (/me/contacts endpoint)
+  - Email campaign delivery via Outlook (/me/sendMail endpoint)
+  - Server-side token management with refresh capability
+- **Implementation**: server/microsoft-auth.ts, server/microsoft-sync.ts
+- **Status**: Fully implemented, requires Azure app registration
 
 **Supabase**
 - **Purpose**: Managed PostgreSQL database and authentication
@@ -136,3 +150,26 @@ Preferred communication style: Simple, everyday language.
 - `DATABASE_URL`: PostgreSQL connection string
 - `SUPABASE_URL`: Supabase project URL
 - `SUPABASE_ANON_KEY`: Supabase anonymous key
+- `MICROSOFT_CLIENT_ID`: Azure app client ID (optional, for Outlook integration)
+- `MICROSOFT_CLIENT_SECRET`: Azure app client secret (optional, for Outlook integration)
+- `MICROSOFT_TENANT_ID`: Azure tenant ID (optional, defaults to 'common')
+
+## Recent Changes (2025-10-29)
+
+### Microsoft Outlook OAuth Integration
+- **Added secure OAuth 2.0 flow** with MSAL confidential client
+  - Server-side token storage in `oauth_sessions` table
+  - CSRF protection via state parameter verification
+  - Origin validation for OAuth callbacks
+  - Tokens never exposed to browser
+- **Contact sync service** for importing Outlook contacts
+- **Email campaign sending** through Microsoft Graph API
+- **Settings page** updated with Connect to Outlook functionality
+- **Documentation**: Comprehensive Azure setup guide (OUTLOOK_SETUP.md)
+
+### Security Improvements
+- Lazy MSAL client initialization to prevent crashes when Azure credentials not configured
+- Access tokens stored server-side only
+- State parameter for CSRF protection
+- Origin validation on postMessage callbacks
+- Automatic cleanup of expired OAuth sessions

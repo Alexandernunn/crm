@@ -11,20 +11,25 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Settings() {
-  const [outlookConnected, setOutlookConnected] = useState(false);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
   const { toast } = useToast();
 
+  // Query to check OAuth connection status
+  const { data: statusData, refetch: refetchStatus } = useQuery({
+    queryKey: ['/api/auth/microsoft/status'],
+  });
+
+  const outlookConnected = statusData?.connected || false;
+
   useEffect(() => {
-    // Listen for OAuth callback message
+    // Listen for OAuth callback message with origin validation
     const handleMessage = (event: MessageEvent) => {
+      // Only accept messages from our own origin
+      if (event.origin !== window.location.origin) {
+        return;
+      }
+
       if (event.data.type === 'MICROSOFT_AUTH_SUCCESS') {
-        setAccessToken(event.data.accessToken);
-        setOutlookConnected(true);
-        // Store tokens in localStorage (in production, store securely on backend)
-        localStorage.setItem('microsoft_access_token', event.data.accessToken);
-        localStorage.setItem('microsoft_refresh_token', event.data.refreshToken);
-        
+        refetchStatus();
         toast({
           title: "Outlook Connected!",
           description: "Your Microsoft account has been connected successfully.",
@@ -33,16 +38,8 @@ export default function Settings() {
     };
 
     window.addEventListener('message', handleMessage);
-
-    // Check if already connected
-    const savedToken = localStorage.getItem('microsoft_access_token');
-    if (savedToken) {
-      setAccessToken(savedToken);
-      setOutlookConnected(true);
-    }
-
     return () => window.removeEventListener('message', handleMessage);
-  }, [toast]);
+  }, [toast, refetchStatus]);
 
   const connectOutlook = async () => {
     try {
@@ -54,31 +51,35 @@ export default function Settings() {
     } catch (error) {
       toast({
         title: "Connection Failed",
-        description: "Could not connect to Microsoft. Please try again.",
+        description: "Could not connect to Microsoft. Please check that Azure credentials are configured.",
         variant: "destructive",
       });
     }
   };
 
-  const disconnectOutlook = () => {
-    localStorage.removeItem('microsoft_access_token');
-    localStorage.removeItem('microsoft_refresh_token');
-    setAccessToken(null);
-    setOutlookConnected(false);
-    
-    toast({
-      title: "Outlook Disconnected",
-      description: "Your Microsoft account has been disconnected.",
-    });
-  };
+  const disconnectMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest('POST', '/api/auth/microsoft/disconnect', {});
+    },
+    onSuccess: () => {
+      refetchStatus();
+      toast({
+        title: "Outlook Disconnected",
+        description: "Your Microsoft account has been disconnected.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Disconnect Failed",
+        description: "Could not disconnect. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const syncMutation = useMutation({
     mutationFn: async () => {
-      if (!accessToken) throw new Error('Not connected');
-      
-      return await apiRequest('POST', '/api/outlook/sync-contacts', {
-        accessToken,
-      });
+      return await apiRequest('POST', '/api/outlook/sync-contacts', {});
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/contacts'] });
@@ -87,10 +88,10 @@ export default function Settings() {
         description: `Imported ${data.imported} contacts, updated ${data.updated} contacts.`,
       });
     },
-    onError: () => {
+    onError: (error: any) => {
       toast({
         title: "Sync Failed",
-        description: "Could not sync contacts. Please try again.",
+        description: error.message || "Could not sync contacts. Please try reconnecting.",
         variant: "destructive",
       });
     },
@@ -165,10 +166,11 @@ export default function Settings() {
                   <Button 
                     variant="outline" 
                     className="text-destructive"
-                    onClick={disconnectOutlook}
+                    onClick={() => disconnectMutation.mutate()}
+                    disabled={disconnectMutation.isPending}
                     data-testid="button-disconnect-outlook"
                   >
-                    Disconnect
+                    {disconnectMutation.isPending ? 'Disconnecting...' : 'Disconnect'}
                   </Button>
                 </div>
               </>
@@ -187,7 +189,7 @@ export default function Settings() {
                 <p className="text-xs text-muted-foreground mt-4">
                   You'll need to complete Azure app registration first.
                   <br />
-                  See SETUP.md for instructions.
+                  See OUTLOOK_SETUP.md for instructions.
                 </p>
               </div>
             )}
@@ -291,7 +293,7 @@ export default function Settings() {
             <div className="flex items-center justify-between">
               <div>
                 <Label htmlFor="notify-weekly">Weekly Summary</Label>
-                <p className="text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   Receive weekly performance reports
                 </p>
               </div>

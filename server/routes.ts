@@ -5,6 +5,7 @@ import { insertContactSchema, insertCampaignSchema, insertActivitySchema } from 
 import { z } from "zod";
 import { getAuthCodeUrl, acquireTokenByCode, getGraphClient } from "./microsoft-auth";
 import { syncContactsFromOutlook } from "./microsoft-sync";
+import { supabase } from "./supabase";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Contacts routes
@@ -178,7 +179,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Microsoft OAuth routes
   app.get("/api/auth/microsoft", async (req, res) => {
     try {
-      const authUrl = await getAuthCodeUrl();
+      // Generate a random state value for CSRF protection
+      const state = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+      
+      // Store state in database
+      await storage.createOAuthSession(state);
+      
+      const authUrl = await getAuthCodeUrl(state);
       res.json({ authUrl });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -187,28 +194,76 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/auth/microsoft/callback", async (req, res) => {
     try {
-      const { code } = req.query;
+      const { code, state } = req.query;
       
       if (!code || typeof code !== 'string') {
         return res.status(400).send('Missing authorization code');
       }
+      
+      if (!state || typeof state !== 'string') {
+        return res.status(400).send('Missing state parameter');
+      }
+
+      // Verify state to prevent CSRF
+      const session = await storage.getOAuthSessionByState(state);
+      if (!session) {
+        return res.status(400).send('Invalid state parameter');
+      }
 
       const tokenResponse = await acquireTokenByCode(code);
       
-      // Store tokens in session or database (for demo, we'll send to frontend)
-      // In production, store securely and associate with user
+      // Store tokens server-side
+      const expiresAt = new Date(Date.now() + (tokenResponse.expiresIn || 3600) * 1000);
+      await storage.updateOAuthSession(session.id, {
+        accessToken: tokenResponse.accessToken,
+        refreshToken: tokenResponse.refreshToken,
+        expiresAt,
+      });
       
       res.send(`
         <html>
+          <head>
+            <style>
+              body {
+                font-family: system-ui, -apple-system, sans-serif;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                min-height: 100vh;
+                margin: 0;
+                background: #f5f5f5;
+              }
+              .container {
+                background: white;
+                padding: 2rem;
+                border-radius: 8px;
+                text-align: center;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+              }
+              .success {
+                color: #22c55e;
+                font-size: 3rem;
+                margin-bottom: 1rem;
+              }
+              h1 {
+                color: #333;
+                margin: 0 0 0.5rem;
+              }
+              p {
+                color: #666;
+              }
+            </style>
+          </head>
           <body>
-            <h1>Microsoft Account Connected!</h1>
-            <p>You can close this window and return to the application.</p>
+            <div class="container">
+              <div class="success">✓</div>
+              <h1>Microsoft Account Connected!</h1>
+              <p>You can close this window and return to the application.</p>
+            </div>
             <script>
               window.opener.postMessage({ 
-                type: 'MICROSOFT_AUTH_SUCCESS', 
-                accessToken: '${tokenResponse.accessToken}',
-                refreshToken: '${tokenResponse.refreshToken}'
-              }, '*');
+                type: 'MICROSOFT_AUTH_SUCCESS'
+              }, window.location.origin);
               setTimeout(() => window.close(), 2000);
             </script>
           </body>
@@ -219,16 +274,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Check OAuth connection status
+  app.get("/api/auth/microsoft/status", async (req, res) => {
+    try {
+      // Clean up expired sessions first
+      await storage.deleteExpiredOAuthSessions();
+      
+      // Check for valid session (in production, associate with user ID)
+      const { data: sessions } = await supabase
+        .from('oauth_sessions')
+        .select('*')
+        .not('access_token', 'is', null)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      
+      const hasValidSession = sessions && sessions.length > 0;
+      
+      res.json({ connected: hasValidSession });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Disconnect OAuth
+  app.post("/api/auth/microsoft/disconnect", async (req, res) => {
+    try {
+      // Delete all OAuth sessions (in production, only delete for current user)
+      const { error } = await supabase
+        .from('oauth_sessions')
+        .delete()
+        .not('access_token', 'is', null);
+      
+      if (error) throw error;
+      
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // Microsoft sync routes
   app.post("/api/outlook/sync-contacts", async (req, res) => {
     try {
-      const { accessToken } = req.body;
+      // Get access token from database (in production, get for current user)
+      const { data: sessions } = await supabase
+        .from('oauth_sessions')
+        .select('*')
+        .not('access_token', 'is', null)
+        .order('updated_at', { ascending: false })
+        .limit(1);
       
-      if (!accessToken) {
-        return res.status(400).json({ error: 'Access token required' });
+      if (!sessions || sessions.length === 0) {
+        return res.status(401).json({ error: 'Not connected to Outlook' });
       }
-
-      const result = await syncContactsFromOutlook(accessToken);
+      
+      const session = sessions[0];
+      const result = await syncContactsFromOutlook(session.access_token);
       res.json(result);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
@@ -237,10 +338,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/outlook/send-campaign", async (req, res) => {
     try {
-      const { accessToken, campaignId } = req.body;
+      const { campaignId } = req.body;
       
-      if (!accessToken || !campaignId) {
-        return res.status(400).json({ error: 'Access token and campaign ID required' });
+      if (!campaignId) {
+        return res.status(400).json({ error: 'Campaign ID required' });
+      }
+
+      // Get access token from database
+      const { data: sessions } = await supabase
+        .from('oauth_sessions')
+        .select('*')
+        .not('access_token', 'is', null)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      
+      if (!sessions || sessions.length === 0) {
+        return res.status(401).json({ error: 'Not connected to Outlook' });
       }
 
       const campaign = await storage.getCampaign(campaignId);
@@ -248,7 +361,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: 'Campaign not found' });
       }
 
-      const graphClient = getGraphClient(accessToken);
+      const graphClient = getGraphClient(sessions[0].access_token);
       
       // Get campaign recipients based on segment criteria
       const contacts = await storage.getContacts(campaign.segmentCriteria as any);

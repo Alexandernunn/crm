@@ -8,7 +8,9 @@ import type {
   EmailInteraction,
   InsertEmailInteraction,
   User,
-  InsertUser 
+  InsertUser,
+  OAuthSession,
+  InsertOAuthSession
 } from "@shared/schema";
 import { supabase } from "./supabase";
 
@@ -76,6 +78,12 @@ export interface IStorage {
     avgOpenRate: number;
     avgClickRate: number;
   }>;
+  
+  // OAuth Sessions
+  createOAuthSession(state: string): Promise<OAuthSession>;
+  getOAuthSessionByState(state: string): Promise<OAuthSession | undefined>;
+  updateOAuthSession(id: string, session: Partial<InsertOAuthSession>): Promise<OAuthSession>;
+  deleteExpiredOAuthSessions(): Promise<void>;
 }
 
 export class SupabaseStorage implements IStorage {
@@ -364,6 +372,54 @@ export class SupabaseStorage implements IStorage {
       avgOpenRate,
       avgClickRate,
     };
+  }
+
+  // OAuth Sessions
+  async createOAuthSession(state: string): Promise<OAuthSession> {
+    const { data, error} = await supabase
+      .from('oauth_sessions')
+      .insert({ state })
+      .select()
+      .single();
+    
+    if (error) throw new Error(error.message);
+    return toCamelCase(data) as OAuthSession;
+  }
+
+  async getOAuthSessionByState(state: string): Promise<OAuthSession | undefined> {
+    const { data, error } = await supabase
+      .from('oauth_sessions')
+      .select('*')
+      .eq('state', state)
+      .single();
+    
+    if (error) return undefined;
+    return toCamelCase(data) as OAuthSession;
+  }
+
+  async updateOAuthSession(id: string, session: Partial<InsertOAuthSession>): Promise<OAuthSession> {
+    const snakeSession = toSnakeCase(session);
+    snakeSession.updated_at = new Date();
+    
+    const { data, error } = await supabase
+      .from('oauth_sessions')
+      .update(snakeSession)
+      .eq('id', id)
+      .select()
+      .single();
+    
+    if (error) throw new Error(error.message);
+    return toCamelCase(data) as OAuthSession;
+  }
+
+  async deleteExpiredOAuthSessions(): Promise<void> {
+    const oneDayAgo = new Date();
+    oneDayAgo.setDate(oneDayAgo.getDate() - 1);
+    
+    await supabase
+      .from('oauth_sessions')
+      .delete()
+      .lt('created_at', oneDayAgo.toISOString());
   }
 }
 

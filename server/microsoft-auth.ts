@@ -24,18 +24,20 @@ function getMsalClient(): ConfidentialClientApplication {
   return new ConfidentialClientApplication(msalConfig);
 }
 
-export const authCodeUrlParams: AuthorizationUrlRequest = {
-  scopes: [
-    'https://graph.microsoft.com/Contacts.ReadWrite',
-    'https://graph.microsoft.com/Mail.Send',
-    'https://graph.microsoft.com/User.Read',
-    'offline_access',
-  ],
-  redirectUri: REDIRECT_URI,
-};
-
-export async function getAuthCodeUrl(): Promise<string> {
+export async function getAuthCodeUrl(state: string): Promise<string> {
   const msalClient = getMsalClient();
+  
+  const authCodeUrlParams: AuthorizationUrlRequest = {
+    scopes: [
+      'https://graph.microsoft.com/Contacts.ReadWrite',
+      'https://graph.microsoft.com/Mail.Send',
+      'https://graph.microsoft.com/User.Read',
+      'offline_access',
+    ],
+    redirectUri: REDIRECT_URI,
+    state,
+  };
+  
   return msalClient.getAuthCodeUrl(authCodeUrlParams);
 }
 
@@ -43,7 +45,12 @@ export async function acquireTokenByCode(code: string): Promise<any> {
   const msalClient = getMsalClient();
   const tokenRequest: AuthorizationCodeRequest = {
     code,
-    scopes: authCodeUrlParams.scopes,
+    scopes: [
+      'https://graph.microsoft.com/Contacts.ReadWrite',
+      'https://graph.microsoft.com/Mail.Send',
+      'https://graph.microsoft.com/User.Read',
+      'offline_access',
+    ],
     redirectUri: REDIRECT_URI,
   };
   
@@ -63,7 +70,12 @@ export async function refreshAccessToken(refreshToken: string): Promise<any> {
     const msalClient = getMsalClient();
     const tokenRequest = {
       refreshToken,
-      scopes: authCodeUrlParams.scopes,
+      scopes: [
+        'https://graph.microsoft.com/Contacts.ReadWrite',
+        'https://graph.microsoft.com/Mail.Send',
+        'https://graph.microsoft.com/User.Read',
+        'offline_access',
+      ],
     };
     
     return await msalClient.acquireTokenByRefreshToken(tokenRequest);
