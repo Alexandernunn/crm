@@ -3,9 +3,54 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertContactSchema, insertCampaignSchema, insertActivitySchema } from "@shared/schema";
 import { z } from "zod";
-import { getAuthCodeUrl, acquireTokenByCode, getGraphClient } from "./microsoft-auth";
+import { getAuthCodeUrl, acquireTokenByCode, getGraphClient, refreshAccessToken } from "./microsoft-auth";
 import { syncContactsFromOutlook } from "./microsoft-sync";
 import { supabase } from "./supabase";
+import { randomUUID } from "crypto";
+
+// Helper function to get valid access token (refresh if needed)
+async function getValidAccessToken(): Promise<string> {
+  // Get most recent OAuth session
+  const { data: sessions } = await supabase
+    .from('oauth_sessions')
+    .select('*')
+    .not('access_token', 'is', null)
+    .order('updated_at', { ascending: false })
+    .limit(1);
+  
+  if (!sessions || sessions.length === 0) {
+    throw new Error('Not connected to Outlook');
+  }
+  
+  const session = sessions[0];
+  
+  // Check if token is expired or about to expire (within 5 minutes)
+  const expiresAt = new Date(session.expires_at);
+  const now = new Date();
+  const fiveMinutesFromNow = new Date(now.getTime() + 5 * 60 * 1000);
+  
+  if (expiresAt < fiveMinutesFromNow && session.refresh_token) {
+    try {
+      // Refresh the token
+      const tokenResponse = await refreshAccessToken(session.refresh_token);
+      const newExpiresAt = new Date(Date.now() + (tokenResponse.expiresIn || 3600) * 1000);
+      
+      // Update session with new tokens
+      await storage.updateOAuthSession(session.id, {
+        accessToken: tokenResponse.accessToken,
+        refreshToken: tokenResponse.refreshToken || session.refresh_token,
+        expiresAt: newExpiresAt,
+      });
+      
+      return tokenResponse.accessToken;
+    } catch (error) {
+      console.error('Token refresh failed:', error);
+      throw new Error('Token expired and refresh failed. Please reconnect to Outlook.');
+    }
+  }
+  
+  return session.access_token;
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Contacts routes
@@ -179,8 +224,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Microsoft OAuth routes
   app.get("/api/auth/microsoft", async (req, res) => {
     try {
-      // Generate a random state value for CSRF protection
-      const state = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+      // Generate cryptographically secure random state for CSRF protection
+      const state = randomUUID();
       
       // Store state in database
       await storage.createOAuthSession(state);
@@ -210,14 +255,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).send('Invalid state parameter');
       }
 
+      // Check if state already used (prevent replay)
+      if (session.accessToken) {
+        return res.status(400).send('State already used');
+      }
+
       const tokenResponse = await acquireTokenByCode(code);
       
-      // Store tokens server-side
+      // Store tokens server-side and invalidate state
       const expiresAt = new Date(Date.now() + (tokenResponse.expiresIn || 3600) * 1000);
       await storage.updateOAuthSession(session.id, {
         accessToken: tokenResponse.accessToken,
         refreshToken: tokenResponse.refreshToken,
         expiresAt,
+        state: randomUUID(), // Invalidate original state to prevent replay
       });
       
       res.send(`
@@ -316,23 +367,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Microsoft sync routes
   app.post("/api/outlook/sync-contacts", async (req, res) => {
     try {
-      // Get access token from database (in production, get for current user)
-      const { data: sessions } = await supabase
-        .from('oauth_sessions')
-        .select('*')
-        .not('access_token', 'is', null)
-        .order('updated_at', { ascending: false })
-        .limit(1);
-      
-      if (!sessions || sessions.length === 0) {
-        return res.status(401).json({ error: 'Not connected to Outlook' });
-      }
-      
-      const session = sessions[0];
-      const result = await syncContactsFromOutlook(session.access_token);
+      const accessToken = await getValidAccessToken();
+      const result = await syncContactsFromOutlook(accessToken);
       res.json(result);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      const statusCode = error.message.includes('Not connected') ? 401 : 500;
+      res.status(statusCode).json({ error: error.message });
     }
   });
 
@@ -344,24 +384,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: 'Campaign ID required' });
       }
 
-      // Get access token from database
-      const { data: sessions } = await supabase
-        .from('oauth_sessions')
-        .select('*')
-        .not('access_token', 'is', null)
-        .order('updated_at', { ascending: false })
-        .limit(1);
-      
-      if (!sessions || sessions.length === 0) {
-        return res.status(401).json({ error: 'Not connected to Outlook' });
-      }
-
       const campaign = await storage.getCampaign(campaignId);
       if (!campaign) {
         return res.status(404).json({ error: 'Campaign not found' });
       }
 
-      const graphClient = getGraphClient(sessions[0].access_token);
+      const accessToken = await getValidAccessToken();
+      const graphClient = getGraphClient(accessToken);
       
       // Get campaign recipients based on segment criteria
       const contacts = await storage.getContacts(campaign.segmentCriteria as any);
