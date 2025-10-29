@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertContactSchema, insertCampaignSchema, insertActivitySchema } from "@shared/schema";
+import { insertContactSchema, insertCampaignSchema, insertActivitySchema, insertOAuthConfigSchema } from "@shared/schema";
 import { z } from "zod";
 import { getAuthCodeUrl, acquireTokenByCode, getGraphClient, refreshAccessToken } from "./microsoft-auth";
 import { syncContactsFromOutlook } from "./microsoft-sync";
@@ -358,6 +358,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       if (error) throw error;
       
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // OAuth Config routes
+  app.get("/api/oauth/config", async (req, res) => {
+    try {
+      const config = await storage.getOAuthConfig();
+      if (!config) {
+        return res.json({ configured: false });
+      }
+      
+      // Mask the client secret for security
+      res.json({
+        configured: true,
+        id: config.id,
+        clientId: config.clientId,
+        tenantId: config.tenantId,
+        clientSecret: '***********',
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/oauth/config", async (req, res) => {
+    try {
+      const validatedData = insertOAuthConfigSchema.parse(req.body);
+      
+      // Check if config already exists
+      const existing = await storage.getOAuthConfig();
+      
+      let config;
+      if (existing) {
+        // Update existing config
+        config = await storage.updateOAuthConfig(existing.id, validatedData);
+      } else {
+        // Create new config
+        config = await storage.createOAuthConfig(validatedData);
+      }
+      
+      res.json({
+        id: config.id,
+        clientId: config.clientId,
+        tenantId: config.tenantId,
+        clientSecret: '***********',
+      });
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/oauth/config/:id", async (req, res) => {
+    try {
+      await storage.deleteOAuthConfig(req.params.id);
       res.json({ success: true });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
